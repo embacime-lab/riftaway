@@ -1,0 +1,705 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="RIFTAWAY">
+<meta name="theme-color" content="#080808">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<title>RIFTAWAY</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  body {
+    background: #080808; color: #f0ece4;
+    font-family: 'Georgia', serif;
+    height: 100vh; height: 100dvh;
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+
+  /* ── header ── */
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 12px 22px 10px; border-bottom: 1px solid #1e1e1e; flex-shrink: 0;
+  }
+  .logo { font-size: 19px; letter-spacing: 0.2em; color: #e8c8b8; font-style: italic; }
+  .header-right { display: flex; align-items: center; gap: 14px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #2a2a2a; transition: background 0.3s; }
+  .dot.on { background: #c0392b; }
+  .now { font-size: 10px; font-family: 'Courier New', monospace; color: #555; min-width: 150px; text-align: right; }
+  .now b { color: #e8c8b8; font-weight: normal; }
+  .save-badge {
+    font-size: 8px; font-family: 'Courier New', monospace; letter-spacing: 0.1em;
+    padding: 3px 8px; border-radius: 3px; border: 1px solid #1e3a1e;
+    background: #0a1a0a; color: #3a7a3a; opacity: 0; transition: opacity 0.4s;
+  }
+  .save-badge.show { opacity: 1; }
+
+  /* ── controls ── */
+  .controls {
+    display: flex; align-items: center; gap: 8px;
+    padding: 7px 22px; border-bottom: 1px solid #141414; flex-shrink: 0;
+  }
+  .btn {
+    background: transparent; border: 1px solid #2a2a2a; color: #777;
+    font-size: 9px; letter-spacing: 0.12em; padding: 5px 11px; cursor: pointer;
+    border-radius: 3px; font-family: 'Courier New', monospace; transition: all 0.15s;
+    white-space: nowrap;
+  }
+  .btn:hover, .btn:active { border-color: #666; color: #e8c8b8; }
+  .btn.red:hover, .btn.red:active { border-color: #c0392b; color: #c0392b; }
+  .btn.active { border-color: #c0392b !important; color: #c0392b !important; }
+  .vol { display: flex; align-items: center; gap: 7px; margin-left: auto; }
+  .vol span { font-size: 9px; font-family: 'Courier New', monospace; color: #444; letter-spacing: 0.1em; }
+  input[type=range] { width: 72px; accent-color: #c0392b; cursor: pointer; }
+
+  /* ── grid ── */
+  .grid {
+    flex: 1; padding: 12px 18px 12px;
+    display: grid; grid-template-columns: repeat(6, 1fr);
+    gap: 7px; overflow: hidden;
+  }
+  .block {
+    position: relative; border: 1.5px solid #1e1e1e; border-radius: 3px;
+    cursor: pointer; overflow: hidden; background: #111;
+    transition: border-color 0.15s; min-height: 0;
+  }
+  .block:hover { border-color: #555; }
+  .block.has-audio { border-color: #2e2e2e; }
+  .block.playing { border-color: #c0392b !important; animation: pulse 1.4s ease-in-out infinite; }
+  @keyframes pulse { 0%,100%{border-color:#c0392b}50%{border-color:#6a1208} }
+
+  .block-img {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    object-fit: cover; display: none;
+  }
+  .block.has-image .block-img { display: block; }
+  .block-svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .block.has-image .block-svg { display: none; }
+
+  .overlay {
+    position: absolute; inset: 0;
+    background: linear-gradient(to top, rgba(0,0,0,0.78) 0%, rgba(0,0,0,0.08) 50%, transparent 100%);
+    pointer-events: none;
+  }
+  .block.has-image .overlay { background: linear-gradient(to top, rgba(0,0,0,0.7) 0%, transparent 50%); }
+
+  .block-num {
+    position: absolute; top: 5px; left: 6px;
+    font-size: 7px; letter-spacing: 0.15em; color: rgba(255,255,255,0.3);
+    font-family: 'Courier New', monospace; pointer-events: none;
+  }
+  .block.playing .block-num { color: #c0392b; }
+
+  .block-label {
+    position: absolute; bottom: 4px; left: 0; right: 0;
+    text-align: center; font-size: 7px; font-style: italic;
+    color: rgba(255,255,255,0.5); letter-spacing: 0.03em;
+    padding: 0 3px; line-height: 1.2;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    pointer-events: none;
+  }
+  .block.has-audio .block-label { color: rgba(255,255,255,0.75); }
+  .block.playing .block-label { color: #e8c8b8; }
+
+  .block-icons {
+    position: absolute; top: 4px; right: 5px;
+    display: flex; gap: 3px; pointer-events: none;
+  }
+  .ico { font-size: 7px; opacity: 0.28; background: rgba(0,0,0,0.55); border-radius: 2px; padding: 1px 2px; }
+  .ico.on { opacity: 1; color: #e8c8b8; }
+
+  .wave-bars {
+    position: absolute; bottom: 0; left: 0; right: 0;
+    height: 11px; display: flex; align-items: flex-end;
+    gap: 1px; padding: 0 3px 2px; opacity: 0; transition: opacity 0.3s; pointer-events: none;
+  }
+  .block.playing .wave-bars { opacity: 1; }
+  .bar { flex: 1; background: #c0392b; border-radius: 1px; animation: wb 0.5s ease-in-out infinite alternate; }
+  .bar:nth-child(1){animation-delay:0s}.bar:nth-child(2){animation-delay:.08s}
+  .bar:nth-child(3){animation-delay:.16s}.bar:nth-child(4){animation-delay:.04s}
+  .bar:nth-child(5){animation-delay:.12s}
+  @keyframes wb { from{height:1px}to{height:8px} }
+
+  .empty-hint {
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 3px; pointer-events: none;
+  }
+  .empty-plus { font-size: 16px; color: #2a2a2a; }
+  .empty-sub { font-size: 6.5px; color: #1e1e1e; font-family: 'Courier New', monospace; letter-spacing: 0.08em; }
+  .block.has-audio .empty-hint, .block.has-image .empty-hint { display: none; }
+
+  /* ── modal ── */
+  .modal-bg {
+    display: none; position: fixed; inset: 0;
+    background: rgba(0,0,0,0.9); z-index: 100;
+    align-items: center; justify-content: center;
+  }
+  .modal-bg.open { display: flex; }
+  .modal {
+    background: #111; border: 1px solid #2e2e2e; border-radius: 6px;
+    padding: 24px 28px; width: 88%; max-width: 360px;
+  }
+  .modal h2 { font-size: 13px; letter-spacing: 0.15em; color: #e8c8b8; font-style: italic; margin-bottom: 3px; }
+  .modal-sub { font-size: 10px; color: #555; font-family: 'Courier New', monospace; margin-bottom: 18px; line-height: 1.5; }
+  .modal-row { display: flex; gap: 8px; margin-bottom: 8px; }
+  .modal-btn {
+    flex: 1; padding: 10px 8px; border-radius: 3px; font-size: 10px;
+    letter-spacing: 0.1em; cursor: pointer; font-family: 'Courier New', monospace;
+    border: 1px solid #2e2e2e; background: transparent; color: #888;
+    transition: all 0.15s; text-align: center; line-height: 1.5;
+  }
+  .modal-btn:hover, .modal-btn:active { border-color: #777; color: #e8c8b8; }
+  .modal-btn.img-btn { border-color: #555; color: #ccc; }
+  .modal-btn.aud-btn { border-color: #c0392b55; color: #c0392b; }
+  .modal-btn.aud-btn:hover { border-color: #c0392b; }
+  .modal-btn.play-btn { border-color: #c0392b55; color: #c0392b; }
+  .modal-btn.danger-btn { border-color: #333; color: #555; font-size: 9px; }
+  .modal-btn.danger-btn:hover { border-color: #c0392b55; color: #c0392b88; }
+  .modal-cancel { width: 100%; margin-top: 4px; }
+  .modal-divider { border: none; border-top: 1px solid #1e1e1e; margin: 12px 0; }
+
+  /* ── footer ── */
+  .footer {
+    padding: 7px 22px; border-top: 1px solid #141414;
+    display: flex; align-items: center; gap: 10px; flex-shrink: 0;
+  }
+  .leg { display: flex; gap: 10px; }
+  .li { display: flex; align-items: center; gap: 5px; font-size: 7.5px; color: #333; font-family: 'Courier New', monospace; letter-spacing: 0.08em; }
+  .ls { width: 8px; height: 8px; border-radius: 2px; border: 1px solid; }
+  .ls.e { border-color: #1e1e1e; background: #111; }
+  .ls.a { border-color: #2e2e2e; background: #181818; }
+  .ls.p { border-color: #c0392b; background: #1a0a08; }
+  .hint { font-size: 7.5px; color: #1e1e1e; font-family: 'Courier New', monospace; letter-spacing: 0.06em; }
+
+  /* ── install banner ── */
+  .install-banner {
+    display: none; position: fixed; bottom: 0; left: 0; right: 0;
+    background: #1a0a08; border-top: 1px solid #c0392b55;
+    padding: 12px 22px; z-index: 200;
+    flex-direction: column; gap: 8px;
+  }
+  .install-banner.show { display: flex; }
+  .install-text { font-size: 11px; color: #e8c8b8; font-family: 'Courier New', monospace; letter-spacing: 0.08em; }
+  .install-text span { color: #c0392b; }
+  .install-close {
+    position: absolute; top: 10px; right: 16px;
+    background: transparent; border: none; color: #555; font-size: 14px; cursor: pointer;
+  }
+
+  /* ── toast ── */
+  .toast {
+    position: fixed; bottom: 52px; left: 50%; transform: translateX(-50%) translateY(10px);
+    background: #1a1a1a; border: 1px solid #333; border-radius: 4px;
+    padding: 7px 16px; font-size: 9px; font-family: 'Courier New', monospace;
+    letter-spacing: 0.1em; color: #e8c8b8; opacity: 0;
+    transition: opacity 0.2s, transform 0.2s; pointer-events: none; z-index: 300;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  input[type=file] { display: none; }
+
+  @media (orientation: portrait) {
+    .grid { grid-template-columns: repeat(4, 1fr); }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">RIFTAWAY</div>
+  <div class="header-right">
+    <div class="save-badge" id="saveBadge">SAVED ✓</div>
+    <div class="dot" id="dot"></div>
+    <div class="now" id="now">— silent —</div>
+  </div>
+</header>
+
+<div class="controls">
+  <button class="btn red" onclick="stopAll()">■ STOP ALL</button>
+  <button class="btn" onclick="toggleLoop()" id="loopBtn">⟳ LOOP OFF</button>
+  <button class="btn" onclick="document.getElementById('fBulkAud').click()">↑ LOAD ALL AUDIO</button>
+  <button class="btn" onclick="confirmClearAll()" style="color:#3a3a3a;border-color:#1e1e1e">⊗ CLEAR ALL</button>
+  <div class="vol">
+    <span>VOL</span>
+    <input type="range" id="vol" min="0" max="1" step="0.01" value="1" oninput="setVol(this.value)">
+  </div>
+</div>
+
+<div class="grid" id="grid"></div>
+
+<div class="footer">
+  <div class="leg">
+    <div class="li"><div class="ls e"></div>empty</div>
+    <div class="li"><div class="ls a"></div>loaded</div>
+    <div class="li"><div class="ls p"></div>playing</div>
+  </div>
+  <div class="hint">tap block → load image &amp; audio · persists between sessions</div>
+</div>
+
+<!-- Modal -->
+<div class="modal-bg" id="modalBg">
+  <div class="modal">
+    <h2 id="modalTitle">Block 01</h2>
+    <div class="modal-sub" id="modalSub">Nothing loaded yet.</div>
+    <div class="modal-row">
+      <button class="modal-btn img-btn" onclick="triggerImg()">🖼 Image<br><span style="font-size:8px;opacity:0.55">jpg · png · webp</span></button>
+      <button class="modal-btn aud-btn" onclick="triggerAudio()">♪ Audio<br><span style="font-size:8px;opacity:0.55">wav · mp3 · ogg</span></button>
+    </div>
+    <div id="playRow" style="display:none">
+      <div class="modal-row">
+        <button class="modal-btn play-btn" id="playStopBtn" onclick="modalPlayStop()">▶ Play</button>
+      </div>
+    </div>
+    <hr class="modal-divider">
+    <div class="modal-row" id="clearRow" style="display:none">
+      <button class="modal-btn danger-btn" onclick="clearBlockImg()">remove image</button>
+      <button class="modal-btn danger-btn" onclick="clearBlockAudio()">remove audio</button>
+    </div>
+    <button class="modal-btn modal-cancel" onclick="closeModal()">close</button>
+  </div>
+</div>
+
+<!-- Install banner (iOS) -->
+<div class="install-banner" id="installBanner">
+  <div class="install-text">To install: tap <span>Share</span> → <span>Add to Home Screen</span> → launch full-screen from your iPad</div>
+  <button class="install-close" onclick="dismissInstall()">✕</button>
+</div>
+
+<input type="file" id="fImg" accept="image/*">
+<input type="file" id="fAud" accept=".wav,.mp3,.ogg,.aiff,.flac">
+<input type="file" id="fBulkAud" accept=".wav,.mp3,.ogg,.aiff,.flac" multiple>
+<div class="toast" id="toast"></div>
+
+<script>
+// ── Block definitions ──────────────────────────────────────────
+const NAMES = [
+  "Twin Masks","Live Life","Silk Cotton Tree","Seeds","House","Scissors",
+  "Houndstooth Bird","Pinwheel","Record Circles","Grandmother","Butterfly","Star Block",
+  "Envelope","Cross & Buttons","Red Bow","Monkey Wrench","Shall Feel","Coconut Bough",
+  "Bobby's Dept Store","Tartan Weave","Man with Canes","Di","Coffee Cup","Asterisk Cross"
+];
+const BG = ["#1a0808","#0d0d0d","#0a0a0a","#080808","#0d0d0d","#0a0808","#1a0808","#0d0d0d","#e8e4dc","#080808","#e8e4dc","#0a0808","#e8e4dc","#0d0d0d","#0a0808","#c0392b","#e8e4dc","#0d0d0d","#c0392b","#111","#0d0d0d","#1a1a1a","#e8e4dc","#0a0808"];
+const FG = ["#c0392b","#f0ece4","#888","#f0ece4","#aaa","#c0392b","#c0392b","#c0392b","#111","#f0ece4","#c0392b","#c0392b","#111","#f0ece4","#c0392b","#111","#1a1a1a","#888","#f0ece4","#c0392b","#f0ece4","#f0ece4","#111","#c0392b"];
+
+function T(c,o){return`<line x1="0" y1="20" x2="100" y2="20" stroke="${c}" stroke-width="5" opacity="${o}"/><line x1="0" y1="35" x2="100" y2="35" stroke="${c}" stroke-width="2" opacity="${o}"/><line x1="0" y1="50" x2="100" y2="50" stroke="${c}" stroke-width="5" opacity="${o}"/><line x1="0" y1="65" x2="100" y2="65" stroke="${c}" stroke-width="2" opacity="${o}"/><line x1="0" y1="80" x2="100" y2="80" stroke="${c}" stroke-width="5" opacity="${o}"/><line x1="20" y1="0" x2="20" y2="100" stroke="${c}" stroke-width="5" opacity="${o}"/><line x1="35" y1="0" x2="35" y2="100" stroke="${c}" stroke-width="2" opacity="${o}"/><line x1="50" y1="0" x2="50" y2="100" stroke="${c}" stroke-width="5" opacity="${o}"/><line x1="65" y1="0" x2="65" y2="100" stroke="${c}" stroke-width="2" opacity="${o}"/><line x1="80" y1="0" x2="80" y2="100" stroke="${c}" stroke-width="5" opacity="${o}"/>`;}
+function H(c,o){return`<polygon points="0,0 25,0 0,25" fill="${c}" opacity="${o}"/><polygon points="50,0 75,0 50,25 25,25" fill="${c}" opacity="${o}"/><polygon points="100,0 100,25 75,25" fill="${c}" opacity="${o}"/><polygon points="25,25 50,25 25,50 0,50" fill="${c}" opacity="${o}"/><polygon points="75,25 100,25 75,50 50,50" fill="${c}" opacity="${o}"/><polygon points="0,50 25,50 0,75" fill="${c}" opacity="${o}"/><polygon points="50,50 75,50 50,75 25,75" fill="${c}" opacity="${o}"/><polygon points="100,50 100,75 75,75" fill="${c}" opacity="${o}"/><polygon points="25,75 50,75 25,100 0,100" fill="${c}" opacity="${o}"/><polygon points="75,75 100,75 100,100 75,100" fill="${c}" opacity="${o}"/>`;}
+
+const PAT = [
+  (c,b)=>`${T(c,.18)}<path d="M50,72 C20,52 14,28 30,21 C40,16 50,28 50,28 C50,28 60,16 70,21 C86,28 80,52 50,72Z" fill="${c}" opacity=".85"/><ellipse cx="36" cy="50" rx="9" ry="11" fill="#050505" opacity=".75"/><ellipse cx="64" cy="50" rx="9" ry="11" fill="#050505" opacity=".75"/>`,
+  (c,b)=>`<rect x="5" y="5" width="90" height="90" fill="none" stroke="${c}" stroke-width="3"/><text x="50" y="46" text-anchor="middle" font-family="Georgia" font-style="italic" font-size="16" fill="${c}">Live</text><text x="50" y="64" text-anchor="middle" font-family="Georgia" font-style="italic" font-size="16" fill="${c}">Life</text>`,
+  (c,b)=>`<rect x="45" y="55" width="10" height="32" fill="${c}" opacity=".5"/><ellipse cx="50" cy="48" rx="24" ry="30" fill="${c}" opacity=".25"/><ellipse cx="50" cy="36" rx="16" ry="22" fill="${c}" opacity=".4"/><ellipse cx="50" cy="26" rx="10" ry="14" fill="${c}" opacity=".55"/>`,
+  (c,b)=>`<ellipse cx="33" cy="54" rx="13" ry="22" fill="${c}" opacity=".85"/><ellipse cx="67" cy="54" rx="13" ry="22" fill="${c}" opacity=".85"/><ellipse cx="33" cy="54" rx="5" ry="10" fill="${b}"/><ellipse cx="67" cy="54" rx="5" ry="10" fill="${b}"/>`,
+  (c,b)=>`<rect x="20" y="50" width="60" height="38" fill="${c}" opacity=".35" stroke="${c}" stroke-width="1.5"/><polygon points="12,52 50,16 88,52" fill="${c}" opacity=".55"/><rect x="36" y="65" width="28" height="23" fill="${b}" opacity=".7"/>`,
+  (c,b)=>`${T(c,.45)}<circle cx="38" cy="62" r="8" fill="none" stroke="${c}" stroke-width="2.5" opacity=".9"/><circle cx="62" cy="62" r="8" fill="none" stroke="${c}" stroke-width="2.5" opacity=".9"/><line x1="44" y1="57" x2="56" y2="30" stroke="${c}" stroke-width="2.5" opacity=".9"/><line x1="56" y1="57" x2="44" y2="30" stroke="${c}" stroke-width="2.5" opacity=".9"/>`,
+  (c,b)=>`${H(c,.4)}<path d="M28,58 Q50,18 72,48 Q60,38 50,52 Q40,38 28,58Z" fill="${c}" opacity=".95"/>`,
+  (c,b)=>`${T(c,.12)}<polygon points="50,8 92,50 50,50" fill="${c}" opacity=".85"/><polygon points="50,8 92,50 50,50" fill="${c}" opacity=".5" transform="rotate(90,50,50)"/><polygon points="50,8 92,50 50,50" fill="${c}" opacity=".85" transform="rotate(180,50,50)"/><polygon points="50,8 92,50 50,50" fill="${c}" opacity=".5" transform="rotate(270,50,50)"/>`,
+  (c,b)=>`<circle cx="34" cy="54" r="26" fill="none" stroke="#999" stroke-width="1.5"/><circle cx="34" cy="54" r="18" fill="none" stroke="#777" stroke-width="1"/><circle cx="34" cy="54" r="4" fill="#333"/><circle cx="70" cy="50" r="20" fill="none" stroke="#999" stroke-width="2"/><circle cx="70" cy="50" r="4" fill="#333"/>`,
+  (c,b)=>`<circle cx="50" cy="26" r="11" fill="${c}" opacity=".7"/><rect x="38" y="39" width="24" height="32" fill="${c}" opacity=".6"/><rect x="38" y="72" width="10" height="18" fill="${c}" opacity=".5"/><rect x="52" y="72" width="10" height="18" fill="${c}" opacity=".5"/>`,
+  (c,b)=>`<path d="M50,52 Q22,18 12,40 Q8,62 50,56Z" fill="${c}" opacity=".88"/><path d="M50,52 Q78,18 88,40 Q92,62 50,56Z" fill="${c}" opacity=".88"/><path d="M50,56 Q28,68 22,82 Q36,76 50,66Z" fill="${c}" opacity=".65"/><path d="M50,56 Q72,68 78,82 Q64,76 50,66Z" fill="${c}" opacity=".65"/><ellipse cx="50" cy="54" rx="3" ry="14" fill="#222"/>`,
+  (c,b)=>`${T(c,.22)}<polygon points="50,8 58,36 88,36 64,56 74,82 50,66 26,82 36,56 12,36 42,36" fill="${c}" opacity=".88"/>`,
+  (c,b)=>`<rect x="10" y="26" width="80" height="54" fill="${c}" opacity=".2" stroke="${c}" stroke-width="2"/><polyline points="10,26 50,58 90,26" fill="none" stroke="${c}" stroke-width="2"/><line x1="10" y1="80" x2="38" y2="52" stroke="${c}" stroke-width="1.5"/><line x1="90" y1="80" x2="62" y2="52" stroke="${c}" stroke-width="1.5"/>`,
+  (c,b)=>`<rect x="42" y="8" width="16" height="84" fill="${c}" opacity=".5"/><rect x="8" y="42" width="84" height="16" fill="${c}" opacity=".5"/><circle cx="24" cy="28" r="5" fill="${c}" opacity=".8"/><circle cx="76" cy="28" r="5" fill="${c}" opacity=".8"/><circle cx="24" cy="72" r="5" fill="${c}" opacity=".8"/><circle cx="76" cy="72" r="5" fill="${c}" opacity=".8"/>`,
+  (c,b)=>`${H(c,.3)}<polygon points="50,42 28,28 28,62Z" fill="#c0392b" opacity=".95"/><polygon points="50,42 72,28 72,62Z" fill="#c0392b" opacity=".95"/><circle cx="50" cy="50" r="8" fill="#c0392b"/>`,
+  (c,b)=>`<rect x="6" y="6" width="38" height="38" fill="${c}" opacity=".75"/><rect x="56" y="6" width="38" height="38" fill="none" stroke="${c}" stroke-width="2.5"/><rect x="6" y="56" width="38" height="38" fill="none" stroke="${c}" stroke-width="2.5"/><rect x="56" y="56" width="38" height="38" fill="${c}" opacity=".75"/><rect x="30" y="30" width="40" height="40" fill="${b}" stroke="${c}" stroke-width="2"/>`,
+  (c,b)=>`<text x="50" y="34" text-anchor="middle" font-family="Georgia" font-style="italic" font-size="9.5" fill="${c}">Those who don't</text><text x="50" y="50" text-anchor="middle" font-family="Georgia" font-style="italic" font-size="9.5" fill="${c}">listen</text><text x="50" y="66" text-anchor="middle" font-family="Georgia" font-style="italic" font-size="9.5" fill="${c}">Shall feel</text>`,
+  (c,b)=>`<line x1="50" y1="88" x2="32" y2="36" stroke="${c}" stroke-width="2.5" opacity=".5"/><line x1="50" y1="88" x2="52" y2="30" stroke="${c}" stroke-width="2.5" opacity=".5"/><line x1="50" y1="88" x2="68" y2="42" stroke="${c}" stroke-width="2.5" opacity=".5"/><circle cx="32" cy="32" r="13" fill="${c}" opacity=".4"/><circle cx="52" cy="26" r="11" fill="${c}" opacity=".4"/><circle cx="68" cy="38" r="12" fill="${c}" opacity=".4"/>`,
+  (c,b)=>`<text x="50" y="36" text-anchor="middle" font-family="Georgia" font-weight="bold" font-size="17" fill="${c}">Bobby's</text><text x="50" y="54" text-anchor="middle" font-family="Georgia" font-weight="bold" font-size="14" fill="${c}">Dept.</text><text x="50" y="72" text-anchor="middle" font-family="Georgia" font-weight="bold" font-size="14" fill="${c}">Store</text>`,
+  (c,b)=>`${T(c,.65)}`,
+  (c,b)=>`<circle cx="50" cy="20" r="10" fill="${c}" opacity=".75"/><rect x="40" y="32" width="20" height="30" fill="${c}" opacity=".6"/><line x1="28" y1="58" x2="50" y2="36" stroke="${c}" stroke-width="3.5" opacity=".7" stroke-linecap="round"/><line x1="72" y1="58" x2="50" y2="36" stroke="${c}" stroke-width="3.5" opacity=".7" stroke-linecap="round"/><rect x="38" y="62" width="10" height="20" fill="${c}" opacity=".5"/><rect x="52" y="62" width="10" height="20" fill="${c}" opacity=".5"/>`,
+  (c,b)=>`<text x="50" y="72" text-anchor="middle" font-family="Georgia" font-style="italic" font-size="52" fill="${c}" opacity=".92">Di</text>`,
+  (c,b)=>`<ellipse cx="50" cy="72" rx="32" ry="7" fill="#bbb" opacity=".25"/><rect x="26" y="46" width="48" height="28" rx="5" fill="${c}" opacity=".12" stroke="#999" stroke-width="1.5"/><ellipse cx="50" cy="46" rx="24" ry="6" fill="#f0ece4" opacity=".92"/><circle cx="50" cy="44" r="16" fill="#181818" opacity=".75"/>`,
+  (c,b)=>`${T(c,.22)}<line x1="50" y1="10" x2="50" y2="90" stroke="${c}" stroke-width="9" stroke-linecap="round"/><line x1="10" y1="50" x2="90" y2="50" stroke="${c}" stroke-width="9" stroke-linecap="round"/><line x1="20" y1="20" x2="80" y2="80" stroke="${c}" stroke-width="9" stroke-linecap="round"/><line x1="80" y1="20" x2="20" y2="80" stroke="${c}" stroke-width="9" stroke-linecap="round"/>`,
+];
+
+// ── State ─────────────────────────────────────────────────────
+const blocks = NAMES.map((name, i) => ({
+  id: i, name,
+  imgSrc: null,       // base64 data URL
+  buffer: null,       // decoded AudioBuffer (runtime only)
+  audioBlob: null,    // raw ArrayBuffer for storage
+  source: null,
+  playing: false,
+  hasAudio: false,
+  hasImage: false
+}));
+
+let actx = null, masterGain = null, loopOn = false, pendingIdx = null;
+
+// ── IndexedDB ─────────────────────────────────────────────────
+let db = null;
+const DB_NAME = 'riftaway', DB_VER = 1, STORE = 'blocks';
+
+function openDB() {
+  return new Promise((res, rej) => {
+    const req = indexedDB.open(DB_NAME, DB_VER);
+    req.onupgradeneeded = e => e.target.result.createObjectStore(STORE, { keyPath: 'id' });
+    req.onsuccess = e => { db = e.target.result; res(db); };
+    req.onerror = () => rej(req.error);
+  });
+}
+
+function dbSave(id) {
+  if (!db) return;
+  const b = blocks[id];
+  const record = {
+    id,
+    name: b.name,
+    imgSrc: b.imgSrc || null,
+    audioBlob: b.audioBlob || null,
+    hasImage: b.hasImage,
+    hasAudio: b.hasAudio
+  };
+  db.transaction(STORE, 'readwrite').objectStore(STORE).put(record);
+  showSaved();
+}
+
+function dbDelete(id) {
+  if (!db) return;
+  db.transaction(STORE, 'readwrite').objectStore(STORE).delete(id);
+}
+
+async function dbLoadAll() {
+  if (!db) return;
+  return new Promise(res => {
+    const req = db.transaction(STORE, 'readonly').objectStore(STORE).getAll();
+    req.onsuccess = () => res(req.result || []);
+    req.onerror = () => res([]);
+  });
+}
+
+// ── Audio context ─────────────────────────────────────────────
+function getCtx() {
+  if (!actx) {
+    actx = new (window.AudioContext || window.webkitAudioContext)();
+    masterGain = actx.createGain();
+    masterGain.connect(actx.destination);
+  }
+  if (actx.state === 'suspended') actx.resume();
+  return actx;
+}
+
+async function decodeAudio(arrayBuffer) {
+  getCtx();
+  return actx.decodeAudioData(arrayBuffer.slice(0));
+}
+
+// ── Grid render ───────────────────────────────────────────────
+function renderGrid() {
+  const grid = document.getElementById('grid');
+  grid.innerHTML = '';
+  blocks.forEach((b, i) => {
+    const el = document.createElement('div');
+    el.className = buildClass(b);
+    el.id = `blk${i}`;
+
+    const svgEl = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svgEl.classList.add('block-svg');
+    svgEl.setAttribute('viewBox', '0 0 100 100');
+    svgEl.innerHTML = `<rect width="100" height="100" fill="${BG[i]}"/>${PAT[i](FG[i], BG[i])}`;
+
+    const imgEl = document.createElement('img');
+    imgEl.className = 'block-img';
+    if (b.imgSrc) imgEl.src = b.imgSrc;
+
+    const ov   = el_('div', 'overlay');
+    const num  = el_('div', 'block-num', String(i+1).padStart(2,'0'));
+    const lbl  = el_('div', 'block-label', b.name);
+    const icons = el_('div', 'block-icons');
+    icons.innerHTML = `<span class="ico${b.hasImage?' on':''}">🖼</span><span class="ico${b.hasAudio?' on':''}">♪</span>`;
+    const wb   = el_('div', 'wave-bars');
+    for (let w=0;w<5;w++) wb.appendChild(el_('div','bar'));
+    const hint = el_('div', 'empty-hint');
+    hint.innerHTML = '<div class="empty-plus">+</div><div class="empty-sub">tap to set up</div>';
+
+    el.append(svgEl, imgEl, ov, num, icons, lbl, wb, hint);
+    el.addEventListener('click', () => openModal(i));
+    el.addEventListener('touchstart', e => { e.preventDefault(); openModal(i); }, {passive:false});
+    grid.appendChild(el);
+  });
+}
+
+function el_(tag, cls, text) {
+  const d = document.createElement(tag);
+  if (cls) d.className = cls;
+  if (text) d.textContent = text;
+  return d;
+}
+
+function buildClass(b) {
+  return `block${b.hasAudio?' has-audio':''}${b.hasImage?' has-image':''}${b.playing?' playing':''}`;
+}
+
+function refreshBlock(i) {
+  const b = blocks[i], el = document.getElementById(`blk${i}`);
+  if (!el) return;
+  el.className = buildClass(b);
+  const img = el.querySelector('.block-img');
+  if (img && b.imgSrc) img.src = b.imgSrc;
+  const icons = el.querySelector('.block-icons');
+  if (icons) icons.innerHTML = `<span class="ico${b.hasImage?' on':''}">🖼</span><span class="ico${b.hasAudio?' on':''}">♪</span>`;
+  const lbl = el.querySelector('.block-label');
+  if (lbl) lbl.textContent = b.name;
+}
+
+// ── Modal ─────────────────────────────────────────────────────
+function openModal(i) {
+  getCtx();
+  pendingIdx = i;
+  const b = blocks[i];
+  document.getElementById('modalTitle').textContent = b.name;
+  const parts = [b.hasImage ? '🖼 image saved' : '', b.hasAudio ? '♪ audio saved' : ''].filter(Boolean);
+  document.getElementById('modalSub').textContent = parts.length ? parts.join('  ·  ') : `Block ${i+1} — nothing loaded yet.`;
+  const playRow = document.getElementById('playRow');
+  const playBtn = document.getElementById('playStopBtn');
+  if (b.hasAudio) {
+    playRow.style.display = 'block';
+    playBtn.textContent = b.playing ? '■ Stop' : '▶ Play';
+  } else {
+    playRow.style.display = 'none';
+  }
+  document.getElementById('clearRow').style.display = (b.hasAudio || b.hasImage) ? 'flex' : 'none';
+  document.getElementById('modalBg').classList.add('open');
+}
+
+function closeModal() {
+  document.getElementById('modalBg').classList.remove('open');
+  pendingIdx = null;
+}
+
+function triggerImg()   { document.getElementById('fImg').click(); }
+function triggerAudio() { document.getElementById('fAud').click(); }
+
+function modalPlayStop() {
+  if (pendingIdx === null) return;
+  const b = blocks[pendingIdx];
+  if (b.playing) {
+    stopBlock(pendingIdx);
+    document.getElementById('playStopBtn').textContent = '▶ Play';
+  } else {
+    closeModal();
+    playBlock(pendingIdx);
+  }
+}
+
+function clearBlockImg() {
+  if (pendingIdx === null) return;
+  const b = blocks[pendingIdx];
+  b.imgSrc = null; b.hasImage = false;
+  refreshBlock(pendingIdx);
+  dbSave(pendingIdx);
+  closeModal();
+  toast('image removed');
+}
+
+function clearBlockAudio() {
+  if (pendingIdx === null) return;
+  const idx = pendingIdx;
+  stopBlock(idx);
+  blocks[idx].buffer = null; blocks[idx].audioBlob = null; blocks[idx].hasAudio = false;
+  refreshBlock(idx);
+  dbSave(idx);
+  closeModal();
+  toast('audio removed');
+}
+
+document.getElementById('modalBg').addEventListener('click', e => {
+  if (e.target === document.getElementById('modalBg')) closeModal();
+});
+
+// ── File inputs ───────────────────────────────────────────────
+document.getElementById('fImg').addEventListener('change', e => {
+  const file = e.target.files[0];
+  if (!file || pendingIdx === null) return;
+  const idx = pendingIdx;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    blocks[idx].imgSrc = ev.target.result;
+    blocks[idx].hasImage = true;
+    refreshBlock(idx);
+    dbSave(idx);
+    toast(`image set · saved`);
+  };
+  reader.readAsDataURL(file);
+  e.target.value = '';
+  closeModal();
+});
+
+document.getElementById('fAud').addEventListener('change', async e => {
+  const file = e.target.files[0];
+  if (!file || pendingIdx === null) return;
+  const idx = pendingIdx;
+  closeModal();
+  await loadAudioFile(idx, file);
+  e.target.value = '';
+});
+
+document.getElementById('fBulkAud').addEventListener('change', async e => {
+  const files = Array.from(e.target.files).sort((a,b)=>a.name.localeCompare(b.name)).slice(0,24);
+  if (!files.length) return;
+  getCtx();
+  toast(`loading ${files.length} files…`);
+  for (let i=0; i<files.length; i++) await loadAudioFile(i, files[i]);
+  toast(`${files.length} blocks saved`);
+  e.target.value = '';
+});
+
+async function loadAudioFile(i, file) {
+  try {
+    const ab = await file.arrayBuffer();
+    const buffer = await decodeAudio(ab);
+    blocks[i].buffer = buffer;
+    blocks[i].audioBlob = ab;
+    blocks[i].hasAudio = true;
+    blocks[i].name = file.name.replace(/\.[^.]+$/,'').replace(/^\d+[_\-\s]*/,'') || NAMES[i];
+    refreshBlock(i);
+    dbSave(i);
+    toast(`♪ ${blocks[i].name} · saved`);
+  } catch(err) {
+    toast(`error: ${file.name}`);
+  }
+}
+
+// ── Playback ──────────────────────────────────────────────────
+function playBlock(i) {
+  getCtx();
+  const b = blocks[i];
+  if (!b.buffer) {
+    // try decoding from stored blob
+    if (b.audioBlob) {
+      decodeAudio(b.audioBlob).then(buf => { b.buffer = buf; playBlock(i); });
+    } else {
+      toast('no audio for this block');
+    }
+    return;
+  }
+  stopBlock(i);
+  const src = actx.createBufferSource();
+  src.buffer = b.buffer; src.loop = loopOn; src.connect(masterGain); src.start(0);
+  b.source = src; b.playing = true;
+  src.onended = () => { if (b.playing) { b.playing = false; refreshBlock(i); updateNow(); } };
+  refreshBlock(i); updateNow();
+}
+
+function stopBlock(i) {
+  const b = blocks[i];
+  if (b.source) { try { b.source.stop(); } catch(e) {} b.source = null; }
+  b.playing = false; refreshBlock(i); updateNow();
+}
+
+function stopAll() {
+  blocks.forEach((_,i) => stopBlock(i));
+  toast('all stopped');
+}
+
+function updateNow() {
+  const pl = blocks.filter(b => b.playing).map(b => b.name);
+  document.getElementById('now').innerHTML = pl.length ? `<b>${pl.slice(0,3).join(' · ')}${pl.length>3?'…':''}</b>` : '— silent —';
+  document.getElementById('dot').className = 'dot' + (pl.length ? ' on' : '');
+}
+
+function toggleLoop() {
+  loopOn = !loopOn;
+  const btn = document.getElementById('loopBtn');
+  btn.textContent = `⟳ LOOP ${loopOn?'ON':'OFF'}`;
+  loopOn ? btn.classList.add('active') : btn.classList.remove('active');
+  blocks.forEach(b => { if (b.source) b.source.loop = loopOn; });
+  toast(loopOn ? 'loop on' : 'loop off');
+}
+
+function setVol(v) {
+  if (masterGain) masterGain.gain.setTargetAtTime(parseFloat(v), actx.currentTime, 0.01);
+}
+
+function confirmClearAll() {
+  if (confirm('Clear all audio and images from all 24 blocks? This cannot be undone.')) {
+    stopAll();
+    blocks.forEach((b, i) => {
+      b.imgSrc = null; b.audioBlob = null; b.buffer = null;
+      b.hasAudio = false; b.hasImage = false; b.name = NAMES[i];
+      if (db) db.transaction(STORE, 'readwrite').objectStore(STORE).delete(i);
+      refreshBlock(i);
+    });
+    toast('all blocks cleared');
+  }
+}
+
+// ── Persistence: restore on load ──────────────────────────────
+async function restoreFromDB() {
+  const records = await dbLoadAll();
+  if (!records.length) return;
+  getCtx();
+  let restored = 0;
+  for (const rec of records) {
+    const i = rec.id;
+    if (i < 0 || i >= 24) continue;
+    const b = blocks[i];
+    if (rec.imgSrc) { b.imgSrc = rec.imgSrc; b.hasImage = true; }
+    if (rec.name)   { b.name = rec.name; }
+    if (rec.audioBlob) {
+      b.audioBlob = rec.audioBlob;
+      b.hasAudio = true;
+      // decode lazily — decode first 4 eagerly for quick start
+      if (restored < 4) {
+        try { b.buffer = await decodeAudio(rec.audioBlob); } catch(e) {}
+      }
+      restored++;
+    }
+    refreshBlock(i);
+  }
+  if (restored > 0) toast(`${restored} blocks restored`);
+}
+
+// ── Saved badge ───────────────────────────────────────────────
+let saveBadgeTimer;
+function showSaved() {
+  const badge = document.getElementById('saveBadge');
+  badge.classList.add('show');
+  clearTimeout(saveBadgeTimer);
+  saveBadgeTimer = setTimeout(() => badge.classList.remove('show'), 2000);
+}
+
+// ── Toast ─────────────────────────────────────────────────────
+let toastTimer;
+function toast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 2400);
+}
+
+// ── Install banner (iOS) ──────────────────────────────────────
+function showInstallHint() {
+  const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  const isStandalone = window.navigator.standalone;
+  const dismissed = localStorage.getItem('riftaway-install-dismissed');
+  if (isIOS && !isStandalone && !dismissed) {
+    document.getElementById('installBanner').classList.add('show');
+  }
+}
+function dismissInstall() {
+  document.getElementById('installBanner').classList.remove('show');
+  localStorage.setItem('riftaway-install-dismissed', '1');
+}
+
+// ── Service worker ────────────────────────────────────────────
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  });
+}
+
+// ── Init ──────────────────────────────────────────────────────
+document.addEventListener('dblclick', e => e.preventDefault());
+
+(async () => {
+  renderGrid();
+  await openDB();
+  await restoreFromDB();
+  showInstallHint();
+})();
+</script>
+</body>
+</html>
